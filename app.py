@@ -52,50 +52,8 @@ def logout():
     for k in ("user","profile","new_invite"): st.session_state.pop(k,None)
     st.rerun()
 
-# First administrator bootstrap: gated by a secret stored only in Streamlit Secrets,
-# and permanently disabled after the first successful initialization.
-print("[YJ_STARTUP] Reached startup checks")
-try:
-    _has_admin = admin_exists()
-    print(f"[YJ_STARTUP] admin_exists completed: {_has_admin}")
-    _bootstrap_is_done = bootstrap_done()
-    print(f"[YJ_STARTUP] bootstrap_done completed: {_bootstrap_is_done}")
-except Exception as e:
-    print(f"[YJ_STARTUP_ERROR] {type(e).__name__}: {e}")
-    st.error(f"启动时检查数据库失败：{type(e).__name__}。请把此错误文字发给我。")
-    st.stop()
-
-if not _has_admin and not _bootstrap_is_done:
-    st.subheader("首次初始化：创建总部管理员")
-    st.warning("这是一次性初始化入口。创建第一个管理员后，此入口将自动关闭。不要把初始化口令告诉推广员。")
-    setup_secret=st.secrets.get("ADMIN_SETUP_TOKEN", "")
-    if not setup_secret:
-        st.error("尚未设置 ADMIN_SETUP_TOKEN。请先在 Streamlit → App settings → Secrets 中添加一个仅你自己知道的初始化口令。")
-        st.code('ADMIN_SETUP_TOKEN = "请替换成一段你自己设置的长随机口令"', language="toml")
-        st.stop()
-    with st.form("first_admin"):
-        token=st.text_input("一次性初始化口令",type="password")
-        display=st.text_input("管理员姓名或昵称")
-        email=st.text_input("管理员邮箱")
-        password=st.text_input("登录密码（至少12位）",type="password")
-        password2=st.text_input("再次输入密码",type="password")
-        submit=st.form_submit_button("创建唯一总部管理员",use_container_width=True)
-    if submit:
-        if not secrets.compare_digest(token,setup_secret): st.error("初始化口令不正确。")
-        elif not display.strip() or not email.strip() or len(password)<12 or password!=password2: st.error("请填写完整信息，密码至少12位且两次一致。")
-        elif admin_exists() or bootstrap_done(): st.error("管理员已初始化，请返回登录。")
-        else:
-            try:
-                result=auth_client.auth.sign_up({"email":email.strip(),"password":password})
-                if not result.user: st.error("管理员账号创建失败，请检查邮箱或稍后重试。")
-                else:
-                    db.table("profiles").insert({"id":result.user.id,"display_name":display.strip(),"role":"admin","invited_by":None}).execute()
-                    db.table("app_settings").upsert({"key":"admin_initialized","value":"true"}).execute()
-                    st.success("总部管理员创建成功！如果 Supabase 开启邮箱验证，请先验证邮箱，再使用邮箱和密码登录。")
-                    st.info("请立即从 Streamlit Secrets 删除 ADMIN_SETUP_TOKEN，然后刷新应用。")
-            except Exception as e:
-                st.error("创建失败。请确认邮箱未注册、app_settings 表已创建，并查看 Streamlit 日志。")
-    st.stop()
+# 管理员已完成首次初始化（profiles 中已有 admin，app_settings.admin_initialized=true）。
+# 登录页不再在每次启动时额外查询这两张表，避免启动阶段等待数据库。
 
 if "user" not in st.session_state:
     login_tab,reg_tab=st.tabs(["登录","邀请注册"])
