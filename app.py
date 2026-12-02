@@ -2,7 +2,7 @@ import streamlit as st
 from supabase import create_client
 from supabase.client import ClientOptions
 from datetime import datetime
-import secrets, string
+import secrets, string, os
 
 st.set_page_config(page_title="云继颜推广管理中心", page_icon="💎", layout="wide")
 st.markdown("""<style>
@@ -14,9 +14,12 @@ div[data-testid="stMetric"]{background:white;border:1px solid #e8ecf2;padding:14
 st.markdown('<div class="brand"><h1>💎 云继颜推广管理中心</h1><p>邀请注册 · 真实订单 · 直接销售佣金</p></div>', unsafe_allow_html=True)
 
 try:
-    url=st.secrets["SUPABASE_URL"].strip()
-    anon=st.secrets.get("SUPABASE_ANON_KEY", "").strip()
-    service=st.secrets["SUPABASE_SERVICE_ROLE_KEY"].strip()
+    # Streamlit Cloud 可读取 st.secrets；腾讯云容器使用环境变量。
+    url=st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", "")).strip()
+    anon=st.secrets.get("SUPABASE_ANON_KEY", os.environ.get("SUPABASE_ANON_KEY", "")).strip()
+    service=st.secrets.get("SUPABASE_SERVICE_ROLE_KEY", os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")).strip()
+    if not url or not service:
+        raise RuntimeError("Missing Supabase environment configuration")
     client_options = ClientOptions(
         postgrest_client_timeout=8,
         storage_client_timeout=8,
@@ -28,7 +31,7 @@ except Exception:
     st.error("Supabase 配置不完整。请在 Streamlit → App settings → Secrets 设置 SUPABASE_URL、SUPABASE_ANON_KEY（可选）和 SUPABASE_SERVICE_ROLE_KEY。")
     st.stop()
 
-APP_URL=st.secrets.get("APP_URL", "https://yunjiyan-promo.streamlit.app").strip().rstrip("/")
+APP_URL=st.secrets.get("APP_URL", os.environ.get("APP_URL", "https://yunjiyan-promo.streamlit.app")).strip().rstrip("/")
 
 def profile(uid):
     r=db.table("profiles").select("*").eq("id",uid).limit(1).execute()
