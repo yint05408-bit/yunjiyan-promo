@@ -1,5 +1,6 @@
 import streamlit as st
 from supabase import create_client
+from supabase.client import ClientOptions
 from datetime import datetime
 import secrets, string
 
@@ -16,8 +17,13 @@ try:
     url=st.secrets["SUPABASE_URL"].strip()
     anon=st.secrets.get("SUPABASE_ANON_KEY", "").strip()
     service=st.secrets["SUPABASE_SERVICE_ROLE_KEY"].strip()
-    auth_client=create_client(url, anon or service)
-    db=create_client(url, service)
+    client_options = ClientOptions(
+        postgrest_client_timeout=8,
+        storage_client_timeout=8,
+        function_client_timeout=8,
+    )
+    auth_client=create_client(url, anon or service, options=client_options)
+    db=create_client(url, service, options=client_options)
 except Exception:
     st.error("Supabase 配置不完整。请在 Streamlit → App settings → Secrets 设置 SUPABASE_URL、SUPABASE_ANON_KEY（可选）和 SUPABASE_SERVICE_ROLE_KEY。")
     st.stop()
@@ -28,10 +34,12 @@ def profile(uid):
     r=db.table("profiles").select("*").eq("id",uid).limit(1).execute()
     return r.data[0] if r.data else None
 
+@st.cache_data(ttl=30, show_spinner=False)
 def admin_exists():
     r=db.table("profiles").select("id").eq("role","admin").limit(1).execute()
     return bool(r.data)
 
+@st.cache_data(ttl=30, show_spinner=False)
 def bootstrap_done():
     r=db.table("app_settings").select("value").eq("key","admin_initialized").limit(1).execute()
     return bool(r.data and r.data[0].get("value")=="true")
