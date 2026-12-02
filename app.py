@@ -24,8 +24,13 @@ try:
     url=config_value("SUPABASE_URL").strip()
     anon=config_value("SUPABASE_ANON_KEY").strip()
     service=config_value("SUPABASE_SERVICE_ROLE_KEY").strip()
-    if not url or not service:
-        raise RuntimeError("Missing Supabase environment configuration")
+    missing = [name for name, value in (
+        ("SUPABASE_URL", url),
+        ("SUPABASE_SERVICE_ROLE_KEY", service),
+    ) if not value]
+    if missing:
+        st.error("腾讯云运行环境未读取到以下环境变量：" + "、".join(missing) + "。请确认它们已保存到当前服务的环境变量，并重新部署。")
+        st.stop()
     client_options = ClientOptions(
         postgrest_client_timeout=8,
         storage_client_timeout=8,
@@ -33,8 +38,8 @@ try:
     )
     auth_client=create_client(url, anon or service, options=client_options)
     db=create_client(url, service, options=client_options)
-except Exception:
-    st.error("Supabase 配置不完整。请在 Streamlit → App settings → Secrets 设置 SUPABASE_URL、SUPABASE_ANON_KEY（可选）和 SUPABASE_SERVICE_ROLE_KEY。")
+except Exception as e:
+    st.error(f"Supabase 初始化失败，错误类型：{type(e).__name__}。请检查腾讯云环境变量值及密钥是否有效；密钥不会在页面显示。")
     st.stop()
 
 APP_URL=config_value("APP_URL", "https://yunjiyan-promo.streamlit.app").strip().rstrip("/")
