@@ -1,34 +1,49 @@
-# 云继颜推广管理中心（首次管理员初始化修复版）
+# 云继颜经营管理系统（腾讯云重建版）
 
-## 本版本修复
-- 新增首次管理员初始化入口：只有设置了 `ADMIN_SETUP_TOKEN` 且数据库尚无管理员时才显示。
-- 第一个管理员创建成功后，数据库写入 `admin_initialized=true`，初始化入口永久关闭。
-- 修复邀请码使用次数读取错误（使用 `inv.data[0]`）。
-- 邀请链接使用明确的 `APP_URL`，不再依赖 Streamlit 不稳定的上下文 URL。
-- 管理员可以为自己或推广员生成邀请链接；推广员只能生成归属于自己的邀请链接。
-- 允许总部管理员作为第一条邀请链的邀请人；邀请不产生招募佣金。
+此分支为全新 FastAPI 版本，和旧版 `main` 分支隔离。旧版不覆盖。
 
-## 更新 GitHub
-将本压缩包中的 `app.py`、`admin_init_migration.sql`、`README.md` 上传并覆盖/新增到 GitHub 仓库根目录。保留原来的 `requirements.txt` 和 `supabase_schema.sql`。
+## 当前功能
+
+- 商城首页、商品详情、商品展示
+- 邮箱注册与登录（Supabase Auth）
+- 邀请码注册与会员中心
+- 会员推广链接
+- 会员为客户提交订单，填写收货人、电话、地址
+- 总部商品新增、订单审核、发货状态与快递信息维护
+- 订单通过审核后按订单佣金比例计算直接销售佣金
+- 健康检查：`/health`
+
+佣金只按会员本人登记的直接销售订单计算；邀请会员本身不产生佣金，不设置多层级招募返佣。
+
+## 技术结构
+
+- Web：FastAPI + Uvicorn
+- 数据：原 Supabase 项目
+- 登录：Supabase Auth
+- 部署：Docker 容器，监听腾讯云注入的 `PORT`，默认 8080
+- 代码分支：`tencent-rebuild`
+
+## 腾讯云环境变量
+
+在腾讯云服务环境变量中配置：
+
+- `SUPABASE_URL`：原 Supabase 项目 URL
+- `SUPABASE_ANON_KEY`：Supabase publishable/anon key
+- `SUPABASE_SERVICE_ROLE_KEY`：Supabase secret/service_role key，仅服务端环境变量，严禁放进网页或 Git
+- `SESSION_SECRET`：自行生成的随机长密钥（建议至少 32 字节随机值）
+
+不要把任何密钥贴到聊天、截图或 GitHub。截图前遮挡环境变量的值。
 
 ## 数据库迁移
-在 Supabase → SQL Editor 新建查询，粘贴并运行 `admin_init_migration.sql`。
 
-## Streamlit Secrets
-在 App settings → Secrets 中保留已有 Supabase 配置，并追加：
+新版迁移脚本：`supabase_rebuild_migration.sql`。
 
-```toml
-APP_URL = "https://yunjiyan-promo.streamlit.app"
-ADMIN_SETUP_TOKEN = "请自己生成一段至少32位的随机口令"
-```
+该脚本是增量迁移，使用 `ADD COLUMN IF NOT EXISTS` 和 `CREATE TABLE IF NOT EXISTS`，不删除旧表或旧数据。新增或调整迁移后，需在 Supabase SQL Editor 执行最新版本，再部署代码。
 
-示例随机口令可在 Mac 终端运行 `openssl rand -hex 32` 生成。不要把口令或 Supabase service_role/secret key 上传到 GitHub、发给推广员或发到聊天中。
+## 部署说明
 
-## 创建管理员
-更新部署并执行数据库迁移后，打开网站。首次初始化页面会要求一次性口令、管理员昵称、邮箱和至少12位密码。创建成功后：
-1. 如 Supabase 开启邮箱验证，先到邮箱完成验证。
-2. 回到 Streamlit Secrets，删除 `ADMIN_SETUP_TOKEN` 这一行并保存。
-3. 使用刚才设置的管理员邮箱和密码登录。
-4. 在「邀请链接管理」中选择总部管理员，生成第一条推广员邀请链接。
+容器根目录 Dockerfile，容器端口使用腾讯云的 `PORT`（默认 8080）。健康检查路径为 `/health`。
 
-注意：此应用目前由 Streamlit 服务端使用 Supabase service_role key 访问数据库。该密钥权限很高。正式使用前必须进行 RLS、权限边界、隐私及安全审查；当前版本适合小范围测试，不应存放敏感个人信息。
+## 当前开发状态
+
+本分支仍在开发与验收中。请勿将其合并到 `main`，也不要直接切换线上生产流量。先完成数据库升级、环境变量、管理员/会员/订单端到端测试，再正式部署。
