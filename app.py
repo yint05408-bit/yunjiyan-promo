@@ -6,10 +6,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 from supabase import create_client
 
+SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip()
+if len(SESSION_SECRET) < 32:
+    raise RuntimeError("请在腾讯云环境变量中设置至少32字符的 SESSION_SECRET")
+
 app = FastAPI(title="云继颜经营管理系统")
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET", "CHANGE_ME_BEFORE_PRODUCTION"),
+    secret_key=SESSION_SECRET,
     same_site="lax",
     https_only=os.getenv("COOKIE_SECURE", "true").lower() == "true",
     max_age=60 * 60 * 24 * 7,
