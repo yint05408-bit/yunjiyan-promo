@@ -230,7 +230,6 @@ def checkout(request: Request, product_id: int, quantity: int = Form(...), custo
             "quantity": quantity,
             "sale_amount": float(total),
             "cost_amount": float(total_cost),
-            "commission_rate": 0,
             "commission": 0,
             "status": "pending",
             "delivery_status": "unfulfilled",
