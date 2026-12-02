@@ -1,0 +1,9 @@
+.git
+.github
+.streamlit/secrets.toml
+.streamlit
+__pycache__
+*.py[cod]
+.DS_Store
+.env
+.env.*
