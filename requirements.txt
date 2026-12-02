@@ -1,2 +1,2 @@
-streamlit>=1.35,<2.0
+streamlit==1.49.1
 supabase>=2.4,<3.0
