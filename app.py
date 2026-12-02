@@ -54,7 +54,18 @@ def logout():
 
 # First administrator bootstrap: gated by a secret stored only in Streamlit Secrets,
 # and permanently disabled after the first successful initialization.
-if not admin_exists() and not bootstrap_done():
+print("[YJ_STARTUP] Reached startup checks")
+try:
+    _has_admin = admin_exists()
+    print(f"[YJ_STARTUP] admin_exists completed: {_has_admin}")
+    _bootstrap_is_done = bootstrap_done()
+    print(f"[YJ_STARTUP] bootstrap_done completed: {_bootstrap_is_done}")
+except Exception as e:
+    print(f"[YJ_STARTUP_ERROR] {type(e).__name__}: {e}")
+    st.error(f"启动时检查数据库失败：{type(e).__name__}。请把此错误文字发给我。")
+    st.stop()
+
+if not _has_admin and not _bootstrap_is_done:
     st.subheader("首次初始化：创建总部管理员")
     st.warning("这是一次性初始化入口。创建第一个管理员后，此入口将自动关闭。不要把初始化口令告诉推广员。")
     setup_secret=st.secrets.get("ADMIN_SETUP_TOKEN", "")
