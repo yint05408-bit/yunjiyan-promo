@@ -1,0 +1,16 @@
+name: Validate Yun Jiyan
+on:
+  push:
+    branches: [tencent-rebuild]
+  pull_request:
+    branches: [tencent-rebuild]
+jobs:
+  python-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m compileall -q app.py
+      - run: docker build -t yunjiyan-check .
