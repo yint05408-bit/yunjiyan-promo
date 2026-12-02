@@ -1,4 +1,5 @@
 import streamlit as st
+st.write("云继颜诊断：Streamlit 已执行到页面入口")
 from supabase import create_client
 from supabase.client import ClientOptions
 from datetime import datetime
