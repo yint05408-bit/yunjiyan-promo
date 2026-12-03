@@ -462,7 +462,7 @@ def member(request: Request):
     d = db()
     orders = d.table("orders").select("*").eq("buyer_id", p["id"]).order("created_at", desc=True).execute().data or []
     invites = d.table("invites").select("*").eq("owner_id", p["id"]).order("created_at", desc=True).execute().data or []
-    referral_orders = d.table("orders").select("sale_amount,commission,status").eq("member_id", p["id"]).eq("status", "approved").execute().data or []
+    referral_orders = d.table("orders").select("sale_amount,commission,status").eq("member_id", p["id"]).neq("buyer_id", p["id"]).eq("status", "approved").execute().data or []
     sales = sum(Decimal(str(x.get("sale_amount") or 0)) for x in referral_orders)
     commission = sum(Decimal(str(x.get("commission") or 0)) for x in referral_orders)
     payouts = d.table("payouts").select("*").eq("member_id", p["id"]).order("created_at", desc=True).execute().data or []
@@ -498,7 +498,7 @@ def request_payout(request: Request, amount: Decimal = Form(...), note: str = Fo
     if amount <= 0 or amount.as_tuple().exponent < -2:
         return page("申请失败", '<section class="card">提现金额必须大于0，最多保留两位小数。</section>', request)
     d = db()
-    earned_rows = d.table("orders").select("commission").eq("member_id", p["id"]).eq("status", "approved").execute().data or []
+    earned_rows = d.table("orders").select("commission").eq("member_id", p["id"]).neq("buyer_id", p["id"]).eq("status", "approved").execute().data or []
     earned = sum(Decimal(str(x.get("commission") or 0)) for x in earned_rows)
     payout_rows = d.table("payouts").select("amount,status").eq("member_id", p["id"]).execute().data or []
     reserved = sum(Decimal(str(x.get("amount") or 0)) for x in payout_rows if x.get("status") in {"pending", "approved", "paid"})
