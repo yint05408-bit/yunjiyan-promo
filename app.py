@@ -462,8 +462,13 @@ def member(request: Request):
     d = db()
     orders = d.table("orders").select("*").eq("buyer_id", p["id"]).order("created_at", desc=True).execute().data or []
     invites = d.table("invites").select("*").eq("owner_id", p["id"]).order("created_at", desc=True).execute().data or []
-    sales = sum(Decimal(str(x.get("sale_amount") or 0)) for x in orders if x.get("status") == "approved")
-    commission = sum(Decimal(str(x.get("commission") or 0)) for x in orders if x.get("status") == "approved")
+    referral_orders = d.table("orders").select("sale_amount,commission,status").eq("member_id", p["id"]).eq("status", "approved").execute().data or []
+    sales = sum(Decimal(str(x.get("sale_amount") or 0)) for x in referral_orders)
+    commission = sum(Decimal(str(x.get("commission") or 0)) for x in referral_orders)
+    payouts = d.table("payouts").select("*").eq("member_id", p["id"]).order("created_at", desc=True).execute().data or []
+    reserved = sum(Decimal(str(x.get("amount") or 0)) for x in payouts if x.get("status") in {"pending", "approved", "paid"})
+    available = max(Decimal("0"), commission - reserved)
+    payout_rows = "".join(f'<tr><td>{money(x.get("amount"))}</td><td>{esc(x.get("status"))}</td><td>{esc(x.get("note"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>' for x in payouts) or '<tr><td colspan="4">暂无提现记录</td></tr>'
     invite_html = "".join(
         f'<div class="notice"><strong>邀请码：{esc(x["code"])}</strong><p>邀请链接：{esc(str(request.base_url).rstrip("/"))}/register?invite={esc(x["code"])}</p><p>已使用 {int(x.get("uses") or 0)} 次</p></div>'
         for x in invites
@@ -478,11 +483,31 @@ def member(request: Request):
         f'<div class="card"><span class="muted">已确认佣金</span><div class="price">{money(commission)}</div></div>'
         f'<div class="card"><span class="muted">订单数量</span><div class="price">{len(orders)}</div></div></section>'
         f'<section class="card"><h2>我的推广</h2>{invite_html}</section>'
+        f'<section class="card"><h2>佣金提现</h2><p>可申请提现：<strong class="price">{money(available)}</strong></p><form method="post" action="/member/payout"><label>申请金额（元）</label><input name="amount" type="number" min="0.01" max="{available}" step="0.01" required><label>收款信息/备注</label><textarea name="note" maxlength="500" placeholder="填写收款方式及必要信息"></textarea><button {"disabled" if available <= 0 else ""}>提交提现申请</button></form><div class="table-wrap"><table class="table"><tr><th>金额</th><th>状态</th><th>备注</th><th>申请日期</th></tr>{payout_rows}</table></div></section>'
         f'<section class="card"><h2>我的订单</h2><div class="table-wrap"><table class="table"><tr><th>商品</th><th>金额</th><th>审核状态</th><th>发货状态</th><th>日期</th></tr>{order_rows}</table></div></section>'
     )
     if p.get("role") == "admin":
         body += '<a class="btn gold" href="/admin">进入总部管理后台</a>'
     return page("会员中心", body, request)
+
+@app.post("/member/payout")
+def request_payout(request: Request, amount: Decimal = Form(...), note: str = Form("")):
+    p = require_member(request)
+    if not p:
+        return RedirectResponse("/login", status_code=303)
+    if amount <= 0 or amount.as_tuple().exponent < -2:
+        return page("申请失败", '<section class="card">提现金额必须大于0，最多保留两位小数。</section>', request)
+    d = db()
+    earned_rows = d.table("orders").select("commission").eq("member_id", p["id"]).eq("status", "approved").execute().data or []
+    earned = sum(Decimal(str(x.get("commission") or 0)) for x in earned_rows)
+    payout_rows = d.table("payouts").select("amount,status").eq("member_id", p["id"]).execute().data or []
+    reserved = sum(Decimal(str(x.get("amount") or 0)) for x in payout_rows if x.get("status") in {"pending", "approved", "paid"})
+    available = max(Decimal("0"), earned - reserved)
+    if amount > available:
+        return page("申请失败", f'<section class="card">可提现余额不足，当前最多可申请 {money(available)}。</section>', request)
+    d.table("payouts").insert({"member_id": p["id"], "amount": float(amount), "status": "pending", "note": note.strip()}).execute()
+    return RedirectResponse("/member", status_code=303)
+
 
 @app.get("/logout")
 def logout(request: Request):
@@ -515,12 +540,17 @@ def admin(request: Request):
             f'<select name="status"><option value="pending" {"selected" if x.get("status")=="pending" else ""}>待审核</option>'
             f'<option value="approved" {"selected" if x.get("status")=="approved" else ""}>审核通过</option>'
             f'<option value="rejected" {"selected" if x.get("status")=="rejected" else ""}>驳回</option></select>'
-            f'<select name="delivery_status"><option value="unfulfilled">待发货</option><option value="shipped">已发货</option><option value="delivered">已签收</option></select>'
+            f'<select name="delivery_status"><option value="unfulfilled" {"selected" if x.get("delivery_status")=="unfulfilled" else ""}>待发货</option><option value="shipped" {"selected" if x.get("delivery_status")=="shipped" else ""}>已发货</option><option value="delivered" {"selected" if x.get("delivery_status")=="delivered" else ""}>已签收</option></select>'
             f'<input name="shipping_company" placeholder="快递公司"><input name="tracking_number" placeholder="快递单号">'
             f'<button>保存</button></form></td></tr>'
         )
     member_rows = "".join(f'<tr><td>{esc(x.get("display_name"))}</td><td>{esc(x.get("role"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>' for x in members)
     invite_rows = "".join(f'<tr><td>{esc(x.get("code"))}</td><td>{esc(x.get("owner_id"))}</td><td>{"启用" if x.get("active") else "停用"}</td><td>{int(x.get("uses") or 0)}</td></tr>' for x in invites)
+    payouts = d.table("payouts").select("*").order("created_at", desc=True).execute().data or []
+    payout_rows = "".join(
+        f'<tr><td>#{int(x["id"])}</td><td>{esc(x.get("member_id"))}</td><td>{money(x.get("amount"))}</td><td>{esc(x.get("status"))}</td><td>{esc(x.get("note"))}</td><td><form method="post" action="/admin/payout" class="inline"><input type="hidden" name="payout_id" value="{int(x["id"])}"><select name="status"><option value="pending" {"selected" if x.get("status")=="pending" else ""}>待审核</option><option value="approved" {"selected" if x.get("status")=="approved" else ""}>审核通过</option><option value="rejected" {"selected" if x.get("status")=="rejected" else ""}>驳回</option><option value="paid" {"selected" if x.get("status")=="paid" else ""}>已打款</option></select><button>更新</button></form></td></tr>'
+        for x in payouts
+    ) or '<tr><td colspan="6">暂无提现申请</td></tr>'
     body = (
         f'<h2>总部经营后台</h2><section class="grid"><div class="card">会员人数<div class="price">{len(members)}</div></div>'
         f'<div class="card">订单数量<div class="price">{len(orders)}</div></div><div class="card">商品数量<div class="price">{len(products)}</div></div></section>'
@@ -540,6 +570,7 @@ def admin(request: Request):
         + "".join(f'<option value="{esc(m["id"])}">{esc(m.get("display_name"))}（{esc(m.get("role"))}）</option>' for m in members)
         + '</select><button>生成邀请码</button></form></section>'
         f'<section class="card"><h2>邀请码记录</h2><div class="table-wrap"><table class="table"><tr><th>邀请码</th><th>归属会员ID</th><th>状态</th><th>使用次数</th></tr>{invite_rows}</table></div></section>'
+        f'<section class="card"><h2>提现申请审核</h2><div class="table-wrap"><table class="table"><tr><th>申请编号</th><th>会员ID</th><th>金额</th><th>状态</th><th>收款备注</th><th>操作</th></tr>{payout_rows}</table></div></section>'
         f'<section class="card"><h2>会员列表</h2><div class="table-wrap"><table class="table"><tr><th>昵称</th><th>角色</th><th>加入日期</th></tr>{member_rows}</table></div></section>'
     )
     return page("总部管理后台", body, request)
@@ -599,6 +630,24 @@ def add_invite(request: Request, owner_id: str = Form(...)):
     code = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
     d.table("invites").insert({"code": code, "owner_id": owner_id, "active": True, "uses": 0}).execute()
     return RedirectResponse("/admin", status_code=303)
+
+@app.post("/admin/payout")
+def update_payout(request: Request, payout_id: int = Form(...), status: str = Form(...)):
+    p = require_admin(request)
+    if not p:
+        return admin_denied(request)
+    if status not in {"pending", "approved", "rejected", "paid"}:
+        return page("更新失败", '<section class="card">提现状态参数无效。</section>', request)
+    d = db()
+    rows = d.table("payouts").select("*").eq("id", payout_id).limit(1).execute().data or []
+    if not rows:
+        return page("更新失败", '<section class="card">找不到这条提现申请。</section>', request)
+    payout = rows[0]
+    if payout.get("status") == "paid" and status != "paid":
+        return page("更新失败", '<section class="card">已打款记录不能回退状态。</section>', request)
+    d.table("payouts").update({"status": status, "reviewed_at": datetime.now(timezone.utc).isoformat()}).eq("id", payout_id).execute()
+    return RedirectResponse("/admin", status_code=303)
+
 
 @app.post("/admin/order")
 def update_order(request: Request, order_id: int = Form(...), status: str = Form(...), delivery_status: str = Form("unfulfilled"), shipping_company: str = Form(""), tracking_number: str = Form("")):
