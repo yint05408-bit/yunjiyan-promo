@@ -78,7 +78,7 @@ label{font-size:13px;color:#786872}
 
 def page(title, body, request=None):
     uid = request.session.get("uid") if request else None
-    nav = '<a href="/">商城首页</a>'
+    nav = '<a href="/">商城首页</a><a href="/cart">购物车</a>'
     if uid:
         nav += '<a href="/member">会员中心</a><a href="/logout">退出</a>'
     else:
