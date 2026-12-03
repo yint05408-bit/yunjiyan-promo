@@ -330,9 +330,11 @@ def admin(request: Request):
     products = d.table("products").select("*").order("created_at", desc=True).execute().data or []
     invites = d.table("invites").select("*").order("created_at", desc=True).execute().data or []
     product_rows = "".join(
-        f'<tr><td>{esc(x.get("name"))}</td><td>{money(x.get("sale_price"))}</td><td>{money(x.get("cost_price"))}</td><td>{"上架" if x.get("active") else "下架"}</td></tr>'
+        f'<tr><td>{esc(x.get("name"))}</td><td>{money(x.get("sale_price"))}</td><td>{money(x.get("cost_price"))}</td><td>{"上架" if x.get("active") else "下架"}</td>'
+        f'<td><form method="post" action="/admin/product/toggle"><input type="hidden" name="product_id" value="{int(x["id"])}">'
+        f'<input type="hidden" name="active" value="{"false" if x.get("active") else "true"}"><button class="light">{"下架" if x.get("active") else "重新上架"}</button></form></td></tr>'
         for x in products
-    ) or '<tr><td colspan="4">暂无商品</td></tr>'
+    ) or '<tr><td colspan="5">暂无商品</td></tr>'
     order_rows = ""
     for x in orders:
         order_rows += (
@@ -359,7 +361,7 @@ def admin(request: Request):
         '<label>库存（件）</label><input name="stock" type="number" min="0" step="1" value="0">'
         '<label>商品图片链接（可选）</label><input name="image_url" type="url"><label>商品描述</label><textarea name="description"></textarea>'
         '<button>保存并上架</button></form></section>'
-        f'<section class="card"><h2>商品管理</h2><div class="table-wrap"><table class="table"><tr><th>商品</th><th>售价</th><th>成本</th><th>状态</th></tr>{product_rows}</table></div></section>'
+        f'<section class="card"><h2>商品管理</h2><div class="table-wrap"><table class="table"><tr><th>商品</th><th>售价</th><th>成本</th><th>状态</th><th>操作</th></tr>{product_rows}</table></div></section>'
         f'<section class="card"><h2>订单审核与发货</h2><div class="table-wrap"><table class="table"><tr><th>订单</th><th>客户</th><th>商品</th><th>金额</th><th>审核</th><th>发货</th><th>操作</th></tr>{order_rows}</table></div></section>'
         f'<section class="card"><h2>生成推广邀请码</h2><form method="post" action="/admin/invite"><label>归属会员</label><select name="owner_id" required>'
         + "".join(f'<option value="{esc(m["id"])}">{esc(m.get("display_name"))}（{esc(m.get("role"))}）</option>' for m in members)
@@ -382,6 +384,20 @@ def add_product(request: Request, name: str = Form(...), category: str = Form(""
         "image_url": image_url.strip() or None, "description": description.strip(), "active": True,
     }).execute()
     return RedirectResponse("/admin", status_code=303)
+
+@app.post("/admin/product/toggle")
+def toggle_product(request: Request, product_id: int = Form(...), active: str = Form(...)):
+    p = require_admin(request)
+    if not p:
+        return admin_denied(request)
+    if active not in {"true", "false"}:
+        return page("商品状态更新失败", '<section class="card">商品状态参数无效。</section>', request)
+    rows = db().table("products").select("id").eq("id", product_id).limit(1).execute().data or []
+    if not rows:
+        return page("商品不存在", '<section class="card">找不到该商品。</section>', request)
+    db().table("products").update({"active": active == "true", "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", product_id).execute()
+    return RedirectResponse("/admin", status_code=303)
+
 
 @app.post("/admin/invite")
 def add_invite(request: Request, owner_id: str = Form(...)):
