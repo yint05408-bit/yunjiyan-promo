@@ -33,6 +33,18 @@ def auth_client():
         raise RuntimeError("Supabase 登录配置不完整")
     return create_client(url, key)
 
+def direct_commission_rate():
+    try:
+        rows = db().table("app_settings").select("value").eq("key", "direct_commission_rate").limit(1).execute().data or []
+        if rows:
+            value = rows[0].get("value")
+            rate = Decimal(str(value))
+            if Decimal("0") <= rate <= Decimal("0.8"):
+                return rate
+    except Exception:
+        pass
+    return Decimal("0.30")
+
 def esc(value):
     return html.escape(str(value if value is not None else ""), quote=True)
 
@@ -308,7 +320,8 @@ def cart_checkout(request: Request, customer_name: str = Form(...), customer_pho
     try:
         for item, count, sale, cost in items:
             d.table("orders").insert({
-                "member_id": p["id"],
+                "member_id": p.get("invited_by") or p["id"],
+                "commission_rate": float(direct_commission_rate() if p.get("invited_by") else Decimal("0")),
                 "customer_ref": customer_phone.strip(),
                 "customer_name": customer_name.strip(),
                 "customer_phone": customer_phone.strip(),
@@ -420,7 +433,8 @@ def checkout(request: Request, product_id: int, quantity: int = Form(...), custo
     total_cost = cost * quantity
     try:
         db().table("orders").insert({
-            "member_id": p["id"],
+            "member_id": p.get("invited_by") or p["id"],
+            "commission_rate": float(direct_commission_rate() if p.get("invited_by") else Decimal("0")),
             "customer_ref": customer_phone.strip(),
             "customer_name": customer_name.strip(),
             "customer_phone": customer_phone.strip(),
@@ -508,6 +522,9 @@ def admin(request: Request):
     body = (
         f'<h2>总部经营后台</h2><section class="grid"><div class="card">会员人数<div class="price">{len(members)}</div></div>'
         f'<div class="card">订单数量<div class="price">{len(orders)}</div></div><div class="card">商品数量<div class="price">{len(products)}</div></div></section>'
+        '<section class="card"><h2>直推销售佣金设置</h2><p class="muted">佣金仅按直接邀请关系下产生的真实商品订单计算，不按会员费、招募人数或多级下线计酬。</p>'
+        '<form method="post" action="/admin/commission-rate"><label>佣金比例（0–80%，按订单毛利计算）</label>'
+        f'<input name="rate" type="number" min="0" max="0.8" step="0.01" value="{float(direct_commission_rate()):.2f}" required><button>保存佣金比例</button></form></section>'
         '<section class="card"><h2>新增商品</h2><form method="post" action="/admin/product">'
         '<label>商品名称</label><input name="name" maxlength="120" required><label>分类</label><input name="category">'
         '<label>售价（元）</label><input name="sale_price" type="number" min=".01" step=".01" required>'
@@ -524,6 +541,21 @@ def admin(request: Request):
         f'<section class="card"><h2>会员列表</h2><div class="table-wrap"><table class="table"><tr><th>昵称</th><th>角色</th><th>加入日期</th></tr>{member_rows}</table></div></section>'
     )
     return page("总部管理后台", body, request)
+
+@app.post("/admin/commission-rate")
+def set_commission_rate(request: Request, rate: Decimal = Form(...)):
+    p = require_admin(request)
+    if not p:
+        return admin_denied(request)
+    if rate < 0 or rate > Decimal("0.8"):
+        return page("保存失败", '<section class="card">佣金比例必须在0至0.80之间。</section>', request)
+    db().table("app_settings").upsert({
+        "key": "direct_commission_rate",
+        "value": float(rate),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }).execute()
+    return RedirectResponse("/admin", status_code=303)
+
 
 @app.post("/admin/product")
 def add_product(request: Request, name: str = Form(...), category: str = Form(""), sale_price: Decimal = Form(...), cost_price: Decimal = Form(0), stock: int = Form(0), image_url: str = Form(""), description: str = Form("")):
