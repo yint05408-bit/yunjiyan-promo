@@ -39,3 +39,9 @@ create table if not exists public.payouts (
 create index if not exists idx_orders_member_created on public.orders(member_id,created_at desc);
 create index if not exists idx_products_active on public.products(active);
 create index if not exists idx_orders_status on public.orders(status,delivery_status);
+
+
+-- 第三阶段：购物车多商品订单与购买人/推广归属分离。
+-- member_id 继续表示直接推广员；buyer_id 表示实际下单会员，便于买家查看自己的订单。
+alter table public.orders add column if not exists buyer_id uuid references public.profiles(id);
+create index if not exists idx_orders_buyer_created on public.orders(buyer_id, created_at desc);
