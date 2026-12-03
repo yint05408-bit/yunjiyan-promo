@@ -321,6 +321,7 @@ def cart_checkout(request: Request, customer_name: str = Form(...), customer_pho
         for item, count, sale, cost in items:
             d.table("orders").insert({
                 "member_id": p.get("invited_by") or p["id"],
+                "buyer_id": p["id"],
                 "commission_rate": float(direct_commission_rate() if p.get("invited_by") else Decimal("0")),
                 "customer_ref": customer_phone.strip(),
                 "customer_name": customer_name.strip(),
@@ -434,6 +435,7 @@ def checkout(request: Request, product_id: int, quantity: int = Form(...), custo
     try:
         db().table("orders").insert({
             "member_id": p.get("invited_by") or p["id"],
+            "buyer_id": p["id"],
             "commission_rate": float(direct_commission_rate() if p.get("invited_by") else Decimal("0")),
             "customer_ref": customer_phone.strip(),
             "customer_name": customer_name.strip(),
@@ -458,7 +460,7 @@ def member(request: Request):
     if not p:
         return RedirectResponse("/login", status_code=303)
     d = db()
-    orders = d.table("orders").select("*").eq("member_id", p["id"]).order("created_at", desc=True).execute().data or []
+    orders = d.table("orders").select("*").eq("buyer_id", p["id"]).order("created_at", desc=True).execute().data or []
     invites = d.table("invites").select("*").eq("owner_id", p["id"]).order("created_at", desc=True).execute().data or []
     sales = sum(Decimal(str(x.get("sale_amount") or 0)) for x in orders if x.get("status") == "approved")
     commission = sum(Decimal(str(x.get("commission") or 0)) for x in orders if x.get("status") == "approved")
