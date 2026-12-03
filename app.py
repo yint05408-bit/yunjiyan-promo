@@ -40,20 +40,36 @@ def money(value):
     return f"¥{Decimal(str(value or 0)):.2f}"
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#202a3b;font:15px -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
-a{color:inherit;text-decoration:none}.head{background:#1e2a40;color:white;padding:18px max(20px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px}
-.logo{font-size:23px;font-weight:800;letter-spacing:1px}.logo small{display:block;font-size:10px;letter-spacing:3px;color:#cbd3df;font-weight:400}
-nav{display:flex;gap:18px;flex-wrap:wrap;font-size:13px}.wrap{max-width:1120px;margin:30px auto;padding:0 18px}
-.hero{background:linear-gradient(120deg,#202c43,#536078);color:white;padding:42px;border-radius:18px;margin-bottom:25px}.hero h1{font-size:30px;margin:0 0 12px}.hero p{line-height:1.8;color:#e1e6ee}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}.card{background:white;border:1px solid #e8eaf0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 5px 20px #202d4508}
-.card h3{margin:0 0 8px}.muted{color:#788295;font-size:13px}.price{font-size:24px;color:#a57c45;font-weight:750;margin:12px 0}
-button,.btn{display:inline-block;border:0;border-radius:8px;padding:11px 18px;background:#25334c;color:white;cursor:pointer;font:inherit}.gold{background:#a77c43}.light{background:#eef0f5;color:#26344a}
-input,textarea,select{display:block;width:100%;padding:12px;border:1px solid #dce1e9;border-radius:8px;margin:7px 0 15px;font:inherit;background:white}
-label{font-size:13px;color:#465166}.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;background:white}.table td,.table th{text-align:left;padding:12px;border-bottom:1px solid #edf0f4;font-size:13px;white-space:nowrap}
-h2{font-size:22px;margin:0 0 17px}.notice{background:#fff7e9;border:1px solid #f0dfc4;padding:13px;border-radius:9px;margin:14px 0;color:#72552e}
-.product-img{width:100%;height:190px;object-fit:cover;border-radius:10px;background:#f0f1f4}.footer{text-align:center;color:#8a92a0;padding:35px;font-size:12px}
-.inline{display:inline-block;margin:3px 5px 3px 0}.status{font-size:12px;background:#eef0f5;padding:5px 9px;border-radius:20px}
-@media(max-width:650px){.head{display:block}.head nav{margin-top:14px}.hero{padding:26px}.hero h1{font-size:24px}.wrap{margin:20px auto}}
+:root{--ink:#292522;--muted:#898078;--paper:#faf8f5;--white:#fff;--rose:#b87570;--rose-dark:#945d59;--line:#eee7e1;--gold:#b18a58}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+a{color:inherit;text-decoration:none}
+.head{background:#fffdfa;border-bottom:1px solid var(--line);padding:17px max(22px,calc((100% - 1180px)/2));display:flex;justify-content:space-between;align-items:center;gap:24px;position:sticky;top:0;z-index:10}
+.logo{font-size:25px;font-weight:800;letter-spacing:3px;color:#443b35}.logo small{display:block;font-size:9px;letter-spacing:3px;color:#a79a8d;font-weight:500}
+nav{display:flex;gap:25px;flex-wrap:wrap;font-size:13px;color:#655d55}nav a:hover{color:var(--rose)}
+.wrap{max-width:1180px;margin:34px auto;padding:0 22px;min-height:65vh}
+.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#e9d9d2,#f3e9e1 58%,#e5d6c9);color:#40332e;padding:64px 7%;border-radius:3px;margin-bottom:42px;min-height:280px;display:flex;flex-direction:column;justify-content:center}
+.hero:after{content:'YJY';position:absolute;right:7%;top:50%;transform:translateY(-50%);font:italic 100px Georgia,serif;letter-spacing:8px;color:#fff8;pointer-events:none}
+.hero h1{font:500 36px/1.35 Georgia,'Songti SC',serif;margin:0 0 14px;max-width:600px;position:relative;z-index:1}
+.hero p{color:#6f5e55;line-height:2;margin:0;position:relative;z-index:1}
+h2{font:500 24px Georgia,'Songti SC',serif;letter-spacing:1px;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px}
+.card{background:var(--white);border:1px solid var(--line);border-radius:3px;padding:22px;margin-bottom:20px;box-shadow:0 8px 28px #604b3b08}
+.card h3{font-size:16px;font-weight:600;margin:12px 0 7px}
+.muted{color:var(--muted);font-size:13px}
+.price{font:600 23px Georgia,serif;color:var(--rose-dark);margin:12px 0}
+button,.btn{display:inline-block;border:1px solid var(--rose);border-radius:2px;padding:11px 22px;background:var(--rose);color:white;cursor:pointer;font:inherit;font-size:13px;letter-spacing:1px;transition:.2s}
+button:hover,.btn:hover{background:var(--rose-dark);border-color:var(--rose-dark)}
+.gold{background:#a78358;border-color:#a78358}.light{background:#f7f2ed;color:#65564d;border-color:#e9ded4}
+input,textarea,select{display:block;width:100%;padding:12px 13px;border:1px solid #e6ded7;border-radius:2px;margin:7px 0 17px;font:inherit;background:#fffdfa;color:var(--ink)}
+input:focus,textarea:focus,select:focus{outline:1px solid #c18b84;border-color:#c18b84}
+label{font-size:13px;color:#655d55}
+.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;background:white}.table td,.table th{text-align:left;padding:13px 12px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}.table th{color:#81766d;font-weight:500;background:#fcfaf8}
+.notice{background:#faf3ee;border:1px solid #efdfd6;padding:15px;border-radius:2px;margin:14px 0;color:#755b51;overflow-wrap:anywhere}
+.product-img{width:100%;height:230px;object-fit:cover;border-radius:2px;background:#f0eae5}
+.footer{text-align:center;color:#a59b92;padding:42px 20px 30px;font-size:11px;letter-spacing:1px;border-top:1px solid var(--line);background:#fffdfa}
+.inline{display:inline-block;margin:3px 5px 3px 0}.status{font-size:12px;background:#f5eee9;padding:5px 10px;border-radius:2px}
+@media(max-width:700px){.head{display:block;padding:15px 18px}.head nav{margin-top:13px;gap:16px}.wrap{margin:22px auto;padding:0 15px}.hero{padding:35px 25px;min-height:240px}.hero h1{font-size:27px}.hero:after{font-size:65px;right:5%}.grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.card{padding:16px}.product-img{height:175px}}
 """
 
 def page(title, body, request=None):
