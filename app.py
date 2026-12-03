@@ -1,4 +1,4 @@
-import os, html, secrets, string
+import os, html, secrets, string, re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from fastapi import FastAPI, Request, Form
@@ -50,6 +50,14 @@ def esc(value):
 
 def money(value):
     return f"¥{Decimal(str(value or 0)):.2f}"
+
+def normalize_phone(value):
+    phone = re.sub(r"[\s-]", "", str(value or ""))
+    if re.fullmatch(r"1[3-9]\d{9}", phone):
+        phone = "+86" + phone
+    if not re.fullmatch(r"\+[1-9]\d{7,14}", phone):
+        raise ValueError("手机号格式不正确")
+    return phone
 
 CSS = """
 :root{--pink:#e879a7;--pink2:#fff0f5;--ink:#352b31;--muted:#8c7c84;--line:#f1e3e9;--white:#fff;--shadow:0 12px 35px rgba(139,73,101,.08)}
@@ -346,21 +354,26 @@ def cart_checkout(request: Request, customer_name: str = Form(...), customer_pho
 def login_page(request: Request):
     body = (
         '<section class="card"><h2>会员登录</h2><form method="post">'
-        '<label>邮箱</label><input name="email" type="email" autocomplete="email" required>'
+        '<label>手机号或原邮箱</label><input name="identifier" autocomplete="username" required>'
         '<label>密码</label><input name="password" type="password" autocomplete="current-password" required>'
-        '<button>登录</button></form><p class="muted">新会员请使用推广员提供的邀请码注册。</p></section>'
+        '<button>登录</button></form><p class="muted">新会员请使用推广员提供的专属邀请码注册。原邮箱账号仍可登录。</p></section>'
     )
     return page("会员登录", body, request)
 
 @app.post("/login")
-def login(request: Request, email: str = Form(...), password: str = Form(...)):
+def login(request: Request, identifier: str = Form(...), password: str = Form(...)):
     try:
-        result = auth_client().auth.sign_in_with_password({"email": email.strip(), "password": password})
+        value = identifier.strip()
+        if "@" in value:
+            credentials = {"email": value, "password": password}
+        else:
+            credentials = {"phone": normalize_phone(value), "password": password}
+        result = auth_client().auth.sign_in_with_password(credentials)
         request.session.clear()
         request.session["uid"] = result.user.id
         return RedirectResponse("/member", status_code=303)
     except Exception:
-        return page("登录失败", '<section class="card"><h2>登录失败</h2><p>请检查邮箱、密码或邮箱验证状态。</p><a class="btn" href="/login">返回登录</a></section>', request)
+        return page("登录失败", '<section class="card"><h2>登录失败</h2><p>请检查手机号/邮箱、密码，或确认 Supabase 已启用手机号登录。</p><a class="btn" href="/login">返回登录</a></section>', request)
 
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, invite: str = ""):
@@ -369,32 +382,43 @@ def register_page(request: Request, invite: str = ""):
     body = (
         f'<section class="card"><h2>加入云继颜</h2><form method="post" action="/register?invite={esc(invite)}">'
         '<label>昵称</label><input name="display_name" maxlength="40" required>'
-        '<label>邮箱</label><input name="email" type="email" required>'
-        '<label>密码（至少12位）</label><input name="password" type="password" minlength="12" required>'
-        '<button>提交注册</button></form></section>'
+        '<label>手机号</label><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="请输入11位手机号" required>'
+        '<label>密码（至少12位）</label><input name="password" type="password" minlength="12" autocomplete="new-password" required>'
+        '<button>提交注册</button></form><p class="muted">无需短信验证码，请妥善保管登录密码。</p></section>'
     )
     return page("邀请注册", body, request)
 
 @app.post("/register")
-def register(request: Request, invite: str = "", display_name: str = Form(...), email: str = Form(...), password: str = Form(...)):
+def register(request: Request, invite: str = "", display_name: str = Form(...), phone: str = Form(...), password: str = Form(...)):
     try:
+        phone = normalize_phone(phone)
+        if len(password) < 12:
+            return page("注册失败", '<section class="card">密码至少需要12位。</section>', request)
         d = db()
+        if d.table("profiles").select("id").eq("phone", phone).limit(1).execute().data:
+            return page("注册失败", '<section class="card">该手机号已注册，请直接登录。</section>', request)
         invite_rows = d.table("invites").select("*").eq("code", invite.strip().upper()).eq("active", True).limit(1).execute().data or []
         if not invite_rows:
             return page("注册失败", '<section class="card">邀请码无效或已停用。</section>', request)
-        auth_result = auth_client().auth.sign_up({"email": email.strip(), "password": password})
+        auth_result = d.auth.admin.create_user({
+            "phone": phone,
+            "password": password,
+            "phone_confirm": True,
+            "user_metadata": {"display_name": display_name.strip()},
+        })
         if not auth_result.user:
-            raise ValueError("Auth sign-up returned no user")
+            raise ValueError("Auth create_user returned no user")
         d.table("profiles").insert({
             "id": auth_result.user.id,
             "display_name": display_name.strip(),
+            "phone": phone,
             "role": "member",
             "invited_by": invite_rows[0]["owner_id"],
         }).execute()
         d.table("invites").update({"uses": int(invite_rows[0].get("uses", 0)) + 1}).eq("id", invite_rows[0]["id"]).execute()
-        return page("注册成功", '<section class="card"><h2>注册申请已提交</h2><p>如果系统要求邮箱验证，请先完成验证，再登录会员中心。</p><a class="btn" href="/login">前往登录</a></section>', request)
+        return page("注册成功", '<section class="card"><h2>注册成功</h2><p>手机号账号已创建，可直接使用手机号和密码登录。</p><a class="btn" href="/login">前往登录</a></section>', request)
     except Exception:
-        return page("注册失败", '<section class="card"><h2>注册未完成</h2><p>请检查邮箱是否已注册，或联系管理员协助处理。</p><a class="btn" href="/login">返回登录</a></section>', request)
+        return page("注册失败", '<section class="card"><h2>注册未完成</h2><p>请检查手机号是否已注册、邀请码是否有效，以及密码是否符合要求。</p><a class="btn" href="/login">返回登录</a></section>', request)
 
 @app.get("/checkout/{product_id}", response_class=HTMLResponse)
 def checkout_page(product_id: int, request: Request):
@@ -544,7 +568,7 @@ def admin(request: Request):
             f'<input name="shipping_company" placeholder="快递公司"><input name="tracking_number" placeholder="快递单号">'
             f'<button>保存</button></form></td></tr>'
         )
-    member_rows = "".join(f'<tr><td>{esc(x.get("display_name"))}</td><td>{esc(x.get("role"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>' for x in members)
+    member_rows = "".join(f'<tr><td>{esc(x.get("display_name"))}</td><td>{esc(x.get("phone") or "—")}</td><td>{esc(x.get("role"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>' for x in members)
     invite_rows = "".join(f'<tr><td>{esc(x.get("code"))}</td><td>{esc(x.get("owner_id"))}</td><td>{"启用" if x.get("active") else "停用"}</td><td>{int(x.get("uses") or 0)}</td></tr>' for x in invites)
     payouts = d.table("payouts").select("*").order("created_at", desc=True).execute().data or []
     payout_rows = "".join(
@@ -571,7 +595,7 @@ def admin(request: Request):
         + '</select><button>生成邀请码</button></form></section>'
         f'<section class="card"><h2>邀请码记录</h2><div class="table-wrap"><table class="table"><tr><th>邀请码</th><th>归属会员ID</th><th>状态</th><th>使用次数</th></tr>{invite_rows}</table></div></section>'
         f'<section class="card"><h2>提现申请审核</h2><div class="table-wrap"><table class="table"><tr><th>申请编号</th><th>会员ID</th><th>金额</th><th>状态</th><th>收款备注</th><th>操作</th></tr>{payout_rows}</table></div></section>'
-        f'<section class="card"><h2>会员列表</h2><div class="table-wrap"><table class="table"><tr><th>昵称</th><th>角色</th><th>加入日期</th></tr>{member_rows}</table></div></section>'
+        f'<section class="card"><h2>会员列表</h2><div class="table-wrap"><table class="table"><tr><th>昵称</th><th>手机号</th><th>角色</th><th>加入日期</th></tr>{member_rows}</table></div></section>'
     )
     return page("总部管理后台", body, request)
 
