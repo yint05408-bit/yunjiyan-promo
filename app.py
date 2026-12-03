@@ -122,18 +122,40 @@ def home(request: Request):
         products = []
     cards = ""
     for p in products:
-        img = f'<img class="product-img" src="{esc(p.get("image_url"))}" alt="{esc(p.get("name"))}">' if p.get("image_url") else '<div class="product-img"></div>'
+        img = f'<img class="product-img" src="{esc(p.get("image_url"))}" alt="{esc(p.get("name"))}" loading="lazy">' if p.get("image_url") else '<div class="product-img" aria-label="商品图片"></div>'
+        stock = int(p.get("stock") or 0)
         cards += (
-            f'<article class="card">{img}<p class="muted">{esc(p.get("category","精选商品"))}</p>'
+            f'<article class="card product-card" data-category="{esc(p.get("category") or "其他")}" data-search="{esc((str(p.get("name") or "")+" "+str(p.get("description") or "")+" "+str(p.get("category") or "")).lower())}">'
+            f'{img}<p class="muted">{esc(p.get("category","精选商品"))}</p>'
             f'<h3>{esc(p.get("name"))}</h3><p class="muted">{esc(p.get("description"))}</p>'
-            f'<div class="price">{money(p.get("sale_price"))}</div><a class="btn gold" href="/product/{int(p["id"])}">查看商品</a></article>'
+            f'<div class="price">{money(p.get("sale_price"))}</div>'
+            f'<div class="muted">库存：{stock}</div><a class="btn gold" href="/product/{int(p["id"])}">查看商品</a></article>'
         )
     if not cards:
-        cards = '<article class="card"><h3>商品正在准备上架</h3><p class="muted">云继颜精选商品即将开放，敬请期待。</p></article>'
+        cards = '<article class="card product-card"><h3>商品正在准备上架</h3><p class="muted">云继颜精选商品即将开放，敬请期待。</p></article>'
     body = (
-        '<section class="hero"><h1>让好商品，遇见更多人</h1>'
-        '<p>云继颜精选商品商城<br>商品浏览 · 会员推广 · 订单跟踪 · 佣金管理</p></section>'
-        f'<h2>精选商品</h2><section class="grid">{cards}</section>'
+        '<section class="hero"><div><h1>把喜欢的好物，带回家</h1>'
+        '<p>用心挑选 · 明码标价 · 轻松选购<br>欢迎来到云继颜精选商城</p></div>'
+        '<div class="hero-tag">云继颜 · 精选好物</div></section>'
+        '<div class="tools" style="display:flex;gap:12px;align-items:center;margin:22px 0;flex-wrap:wrap">'
+        '<input id="productSearch" type="search" placeholder="搜索商品名称或描述…" style="flex:1;min-width:220px;margin:0">'
+        '<div id="productCategories" style="display:flex;gap:8px;flex-wrap:wrap">'
+        '<button type="button" class="light category-filter" data-category="全部">全部</button>'
+        '<button type="button" class="light category-filter" data-category="彩妆">彩妆</button>'
+        '<button type="button" class="light category-filter" data-category="护肤">护肤</button>'
+        '<button type="button" class="light category-filter" data-category="日用品">日用品</button>'
+        '<button type="button" class="light category-filter" data-category="其他">其他</button>'
+        '</div></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:end;margin:26px 0 14px"><h2 style="margin:0">精选商品</h2><span id="productCount" class="muted">共 {len(products)} 件商品</span></div>'
+        f'<section class="grid" id="productGrid">{cards}</section>'
+        '<script>'
+        '(()=>{const search=document.getElementById("productSearch");const grid=document.getElementById("productGrid");'
+        'const buttons=[...document.querySelectorAll(".category-filter")];let category="全部";'
+        'function apply(){const q=(search.value||"").trim().toLowerCase();let n=0;'
+        'grid.querySelectorAll(".product-card").forEach(card=>{const ok=(category==="全部"||card.dataset.category===category)&&((card.dataset.search||"").includes(q));card.style.display=ok?"":"none";if(ok)n++;});'
+        'document.getElementById("productCount").textContent="共 "+n+" 件商品";}'
+        'search.addEventListener("input",apply);buttons.forEach(btn=>btn.addEventListener("click",()=>{category=btn.dataset.category;buttons.forEach(x=>x.classList.toggle("gold",x===btn));buttons.forEach(x=>x.classList.toggle("light",x!==btn));apply();}));'
+        '})();</script>'
     )
     return page("商城首页", body, request)
 
