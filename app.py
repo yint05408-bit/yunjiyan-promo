@@ -170,9 +170,163 @@ def product_detail(product_id: int, request: Request):
         f'<section class="card">{img}<p class="muted">{esc(p.get("category"))}</p><h2>{esc(p.get("name"))}</h2>'
         f'<p>{esc(p.get("description"))}</p><div class="price">{money(p.get("sale_price"))}</div>'
         f'<p class="muted">库存：{int(p.get("stock") or 0) if p.get("stock") else "以客服确认为准"}</p>'
-        f'<a class="btn gold" href="/checkout/{product_id}">立即下单</a></section>'
+        f'<form method="post" action="/cart/add"><input type="hidden" name="product_id" value="{product_id}">'
+        '<label>购买数量</label><input type="number" name="quantity" min="1" max="99" value="1" required>'
+        '<button>加入购物车</button> <a class="btn light" href="/cart">查看购物车</a></form></section>'
     )
     return page("商品详情", body, request)
+
+@app.post("/cart/add")
+def cart_add(request: Request, product_id: int = Form(...), quantity: int = Form(1)):
+    if quantity < 1 or quantity > 99:
+        return page("加入失败", '<section class="card">购买数量必须为1至99。</section>', request)
+    rows = db().table("products").select("id,active,stock").eq("id", product_id).limit(1).execute().data or []
+    if not rows or not rows[0].get("active"):
+        return page("加入失败", '<section class="card">商品不存在或已下架。</section>', request)
+    cart = request.session.get("cart", {})
+    key = str(product_id)
+    cart[key] = min(99, int(cart.get(key, 0)) + quantity)
+    request.session["cart"] = cart
+    return RedirectResponse("/cart", status_code=303)
+
+
+@app.get("/cart", response_class=HTMLResponse)
+def cart_page(request: Request):
+    cart = request.session.get("cart", {})
+    rows_html = ""
+    total = Decimal("0")
+    cleaned = {}
+    for key, qty in cart.items():
+        try:
+            pid, count = int(key), int(qty)
+            if count < 1 or count > 99:
+                continue
+            found = db().table("products").select("*").eq("id", pid).eq("active", True).limit(1).execute().data or []
+            if not found:
+                continue
+            item = found[0]
+            subtotal = Decimal(str(item.get("sale_price") or 0)) * count
+            total += subtotal
+            cleaned[str(pid)] = count
+            rows_html += (
+                f'<tr><td>{esc(item.get("name"))}</td><td>{money(item.get("sale_price"))}</td>'
+                f'<td><form method="post" action="/cart/update" class="inline"><input type="hidden" name="product_id" value="{pid}">'
+                f'<input type="number" name="quantity" min="1" max="99" value="{count}" style="width:82px;margin:0"><button class="light">更新</button></form>'
+                f'<form method="post" action="/cart/remove" class="inline"><input type="hidden" name="product_id" value="{pid}"><button class="light">删除</button></form></td>'
+                f'<td>{money(subtotal)}</td></tr>'
+            )
+        except (ValueError, TypeError, InvalidOperation):
+            continue
+    request.session["cart"] = cleaned
+    if not rows_html:
+        rows_html = '<tr><td colspan="4">购物车还是空的，先去商城挑选商品吧。</td></tr>'
+    action = '<a class="btn gold" href="/cart/checkout">去结算</a>' if cleaned else '<a class="btn light" href="/">继续购物</a>'
+    body = (
+        '<section class="card"><h2>我的购物车</h2><div class="table-wrap"><table class="table">'
+        f'<tr><th>商品</th><th>单价</th><th>数量</th><th>小计</th></tr>{rows_html}</table></div>'
+        f'<div class="price">合计：{money(total)}</div>{action}</section>'
+    )
+    return page("我的购物车", body, request)
+
+
+@app.post("/cart/update")
+def cart_update(request: Request, product_id: int = Form(...), quantity: int = Form(...)):
+    if quantity < 1 or quantity > 99:
+        return page("更新失败", '<section class="card">数量必须为1至99。</section>', request)
+    cart = request.session.get("cart", {})
+    if str(product_id) in cart:
+        cart[str(product_id)] = quantity
+    request.session["cart"] = cart
+    return RedirectResponse("/cart", status_code=303)
+
+
+@app.post("/cart/remove")
+def cart_remove(request: Request, product_id: int = Form(...)):
+    cart = request.session.get("cart", {})
+    cart.pop(str(product_id), None)
+    request.session["cart"] = cart
+    return RedirectResponse("/cart", status_code=303)
+
+
+@app.get("/cart/checkout", response_class=HTMLResponse)
+def cart_checkout_page(request: Request):
+    if not require_member(request):
+        return RedirectResponse("/login", status_code=303)
+    cart = request.session.get("cart", {})
+    if not cart:
+        return RedirectResponse("/cart", status_code=303)
+    lines = []
+    total = Decimal("0")
+    for key, qty in cart.items():
+        item = db().table("products").select("*").eq("id", int(key)).eq("active", True).limit(1).execute().data or []
+        if not item:
+            continue
+        product = item[0]
+        subtotal = Decimal(str(product.get("sale_price") or 0)) * int(qty)
+        total += subtotal
+        lines.append(f'<p>{esc(product.get("name"))} × {int(qty)}　{money(subtotal)}</p>')
+    body = (
+        f'<section class="card"><h2>确认订单</h2>{"".join(lines)}<div class="price">合计：{money(total)}</div>'
+        '<form method="post" action="/cart/checkout"><label>收货人</label><input name="customer_name" maxlength="60" required>'
+        '<label>联系电话</label><input name="customer_phone" type="tel" maxlength="30" required>'
+        '<label>收货地址</label><textarea name="shipping_address" maxlength="500" required></textarea>'
+        '<button>提交全部商品订单</button></form></section>'
+    )
+    return page("确认订单", body, request)
+
+
+@app.post("/cart/checkout")
+def cart_checkout(request: Request, customer_name: str = Form(...), customer_phone: str = Form(...), shipping_address: str = Form(...)):
+    p = require_member(request)
+    if not p:
+        return RedirectResponse("/login", status_code=303)
+    cart = request.session.get("cart", {})
+    if not cart:
+        return RedirectResponse("/cart", status_code=303)
+    d = db()
+    items = []
+    for key, qty in cart.items():
+        try:
+            pid, count = int(key), int(qty)
+        except (ValueError, TypeError):
+            continue
+        if count < 1 or count > 99:
+            continue
+        found = d.table("products").select("*").eq("id", pid).eq("active", True).limit(1).execute().data or []
+        if not found:
+            return page("订单未提交", '<section class="card">购物车中有商品已下架，请返回购物车调整。</section>', request)
+        item = found[0]
+        sale = Decimal(str(item.get("sale_price") or 0))
+        cost = Decimal(str(item.get("cost_price") or 0))
+        if sale <= 0 or cost < 0 or cost > sale:
+            return page("订单未提交", '<section class="card">商品价格或成本配置异常，请联系管理员。</section>', request)
+        if int(item.get("stock") or 0) > 0 and count > int(item.get("stock") or 0):
+            return page("订单未提交", f'<section class="card">{esc(item.get("name"))}库存不足，请调整数量。</section>', request)
+        items.append((item, count, sale, cost))
+    if not items:
+        return RedirectResponse("/cart", status_code=303)
+    try:
+        for item, count, sale, cost in items:
+            d.table("orders").insert({
+                "member_id": p["id"],
+                "customer_ref": customer_phone.strip(),
+                "customer_name": customer_name.strip(),
+                "customer_phone": customer_phone.strip(),
+                "shipping_address": shipping_address.strip(),
+                "product_id": item["id"],
+                "product": item["name"],
+                "quantity": count,
+                "sale_amount": float(sale * count),
+                "cost_amount": float(cost * count),
+                "commission": 0,
+                "status": "pending",
+                "delivery_status": "unfulfilled",
+            }).execute()
+        request.session["cart"] = {}
+        return page("订单已提交", '<section class="card"><h2>订单提交成功</h2><p>购物车商品已分别生成订单，等待总部审核和安排发货。</p><a class="btn" href="/member">查看我的订单</a></section>', request)
+    except Exception:
+        return page("订单提交失败", '<section class="card">订单提交过程中出现问题。请先联系管理员核对订单，避免重复提交。</section>', request)
+
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
