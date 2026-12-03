@@ -469,7 +469,7 @@ def member(request: Request):
         for x in invites
     ) or '<p class="muted">暂时没有推广邀请码，请联系总部管理员。</p>'
     order_rows = "".join(
-        f'<tr><td>{esc(x.get("product"))} × {int(x.get("quantity") or 1)}</td><td>{money(x.get("sale_amount"))}</td><td>{esc(x.get("status"))}</td><td>{esc(x.get("delivery_status"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>'
+        f'<tr><td>{esc(x.get("product"))} × {int(x.get("quantity") or 1)}</td><td>{money(x.get("sale_amount"))}</td><td>{esc(x.get("status"))}</td><td>{esc(x.get("delivery_status"))}<br>{esc(x.get("shipping_company"))} {esc(x.get("tracking_number"))}</td><td>{esc(str(x.get("created_at") or "")[:10])}</td></tr>'
         for x in orders
     ) or '<tr><td colspan="5">暂无订单</td></tr>'
     body = (
