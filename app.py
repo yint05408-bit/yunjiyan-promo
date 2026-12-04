@@ -651,8 +651,22 @@ def add_invite(request: Request, owner_id: str = Form(...)):
     owner = d.table("profiles").select("id").eq("id", owner_id).limit(1).execute().data or []
     if not owner:
         return page("生成失败", '<section class="card">选择的会员不存在。</section>', request)
-    code = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
-    d.table("invites").insert({"code": code, "owner_id": owner_id, "active": True, "uses": 0}).execute()
+    # 每位推广员只保留一个启用的邀请码；6位大写字母/数字，长期有效
+    existing = d.table("invites").select("*").eq("owner_id", owner_id).eq("active", True).limit(1).execute().data or []
+    code = ""
+    for _ in range(20):
+        candidate = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+        used = d.table("invites").select("id").eq("code", candidate).limit(1).execute().data or []
+        if not used:
+            code = candidate
+            break
+    if not code:
+        return page("生成失败", '<section class="card">暂时无法生成唯一邀请码，请稍后重试。</section>', request)
+    if existing:
+        # 更新旧的长邀请码，保留原记录、归属会员和使用次数
+        d.table("invites").update({"code": code, "active": True}).eq("id", existing[0]["id"]).execute()
+    else:
+        d.table("invites").insert({"code": code, "owner_id": owner_id, "active": True, "uses": 0}).execute()
     return RedirectResponse("/admin", status_code=303)
 
 @app.post("/admin/payout")
