@@ -356,7 +356,7 @@ def login_page(request: Request):
         '<section class="card"><h2>会员登录</h2><form method="post">'
         '<label>手机号或原邮箱</label><input name="identifier" autocomplete="username" required>'
         '<label>密码</label><input name="password" type="password" autocomplete="current-password" required>'
-        '<button>登录</button></form><p class="muted">新会员请使用推广员提供的专属邀请码注册。原邮箱账号仍可登录。</p></section>'
+        '<button>登录</button></form><div class="notice"><strong>还没有会员账号？</strong><p class="muted">新会员可使用推广员提供的邀请码注册。</p><form method="get" action="/register"><label>推广邀请码</label><input name="invite" maxlength="32" placeholder="请输入推广员提供的邀请码" required><button type="submit" class="light">使用邀请码注册</button></form></div><p class="muted">原邮箱账号仍可登录。</p></section>'
     )
     return page("会员登录", body, request)
 
